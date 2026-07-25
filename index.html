@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 모바일 최적화를 위한 뷰포트 설정 (확대 방지) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>스컬킹 AI 대전</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --table-color-1: #0f2027;
+            --table-color-2: #203a43;
+            --table-color-3: #2c5364;
+            --gold: #fbbf24;
+            --gold-glow: rgba(251, 191, 36, 0.6);
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center top, var(--table-color-3) 0%, var(--table-color-2) 40%, var(--table-color-1) 100%);
+            color: #f8fafc;
+            /* 위아래 스크롤 허용 */
+            overflow-y: auto;
+            overflow-x: hidden;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+        }
+
+        h1, h2, h3, .title-font { font-family: 'Cinzel', 'Noto Sans KR', serif; }
+
+        /* 글래스모피즘 패널 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* 메인 레이아웃: 내용이 많아지면 자연스럽게 세로 스크롤 발생 */
+        #main-container {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 10px;
+        }
+
+        /* 카드 기본 스타일 */
+        .playing-card {
+            width: 65px;
+            height: 95px;
+            border-radius: 8px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease-out;
+            user-select: none;
+            flex-shrink: 0;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(0,0,0,0.8);
+        }
+
+        /* 데스크톱 크기 대응 */
+        @media (min-width: 640px) {
+            .playing-card { width: 90px; height: 130px; padding: 8px; border-radius: 12px; }
+            .card-value { font-size: 1.25rem !important; }
+            .card-icon { font-size: 2rem !important; }
+            #main-container { padding: 20px; }
+        }
+
+        /* 카드 호버(터치) 애니메이션 */
+        .playing-card:not(.disabled):not(.card-back):hover,
+        .playing-card:not(.disabled):not(.card-back):active {
+            transform: translateY(-15px) scale(1.05);
+            z-index: 20;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.8);
+        }
+
+        .playing-card.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            filter: grayscale(80%);
+        }
+
+        .card-value { font-size: 1rem; font-weight: 900; line-height: 1; }
+        .card-icon { font-size: 1.5rem; text-align: center; }
+        .card-name-small { font-size: 0.6rem; text-align: center; font-weight: bold; margin-top: auto;}
+        
+        /* 카드 색상별 스타일 */
+        .suit-Yellow { background: radial-gradient(circle at top left, #fef08a, #d97706); color: #451a03; }
+        .suit-Green { background: radial-gradient(circle at top left, #a7f3d0, #059669); color: #022c22; }
+        .suit-Purple { background: radial-gradient(circle at top left, #e9d5ff, #7e22ce); color: #2e1065; }
+        .suit-Black { background: radial-gradient(circle at top left, #94a3b8, #0f172a); color: #f8fafc; border: 1px solid #cbd5e1;}
+        .type-Pirate { background: radial-gradient(circle at top left, #fca5a5, #b91c1c); color: #450a0a; }
+        .type-Mermaid { background: radial-gradient(circle at top left, #bae6fd, #0369a1); color: #082f49; }
+        .type-SkullKing { background: linear-gradient(135deg, #1e293b, #000000); color: var(--gold); border: 2px solid var(--gold); }
+        .type-Escape { background: radial-gradient(circle at top left, #ffffff, #94a3b8); color: #334155; }
+
+        .card-back { background: repeating-linear-gradient(45deg, #0f172a, #0f172a 10px, #1e293b 10px, #1e293b 20px); border: 2px solid #cbd5e1; display: flex; align-items: center; justify-content: center; }
+        .card-back::after { content: '☠️'; font-size: 2rem; text-shadow: 0 0 5px black; }
+
+        /* 패(Hand) 가로 스크롤 영역 */
+        .hand-scroll {
+            display: flex;
+            overflow-x: auto;
+            padding: 20px 10px 10px 10px; /* 카드가 위로 뜰 공간 확보 */
+            gap: -20px; /* 카드 겹침 효과 */
+            width: 100%;
+            -webkit-overflow-scrolling: touch; /* 모바일 부드러운 스크롤 */
+            scrollbar-width: thin; /* 파이어폭스 스크롤바 */
+            scrollbar-color: rgba(255,255,255,0.3) transparent;
+            justify-content: flex-start;
+        }
+        
+        /* 데스크톱에서는 가운데 정렬 및 겹침 유지 */
+        @media (min-width: 768px) {
+            .hand-scroll { justify-content: center; }
+        }
+
+        .hand-scroll > div {
+            margin-right: -15px; /* 카드를 살짝 겹치게 */
+        }
+        .hand-scroll > div:last-child { margin-right: 0; }
+
+        /* 스크롤바 숨기기 (웹킷) */
+        .hand-scroll::-webkit-scrollbar { height: 6px; }
+        .hand-scroll::-webkit-scrollbar-track { background: transparent; }
+        .hand-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.3); border-radius: 10px; }
+
+        /* 현재 턴 하이라이트 */
+        .is-turn {
+            border-color: var(--gold) !important;
+            box-shadow: 0 0 15px var(--gold-glow);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(251, 191, 36, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+        }
+
+        /* 트릭 공간 (낸 카드들) */
+        #trick-area {
+            min-height: 160px;
+            position: relative;
+            perspective: 1000px;
+        }
+
+        .trick-slot {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: translate(-50%, -50%) rotate(0deg); /* JS에서 위치 조정 */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+        }
+
+        /* 토스트 메시지 */
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 9999px;
+            font-weight: bold;
+            z-index: 9999;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            border: 1px solid var(--gold);
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toast" class="toast">메시지</div>
+
+    <div id="intro-screen" class="min-h-screen flex flex-col items-center justify-center w-full px-4 text-center">
+        <h1 class="text-5xl sm:text-7xl text-amber-400 font-bold mb-4 drop-shadow-lg title-font">SKULL KING</h1>
+        <p class="mb-8 text-slate-300 font-medium">전설적인 해적들의 예측 불허 카드 게임</p>
+        
+        <div class="glass-panel p-6 rounded-2xl w-full max-w-lg mb-8 text-left text-sm sm:text-base">
+            <h3 class="text-xl font-bold mb-3 text-amber-300 border-b border-white/20 pb-2">📜 게임 핵심 규칙</h3>
+            <ul class="list-disc pl-5 space-y-2 text-slate-200">
+                <li>총 10라운드. 라운드 수만큼 카드를 받습니다 (1라운드=1장, 10라운드=10장).</li>
+                <li><strong class="text-white">비딩(예측):</strong> 자신의 패를 보고 이번 라운드에 몇 번 승리(트릭)할지 예측합니다.</li>
+                <li>선 플레이어가 낸 색상(리드 슈트)이 있다면 <strong class="text-red-400">반드시 같은 색상</strong>을 내야 합니다.</li>
+                <li>단, 특수 카드(해적, 인어, 스컬킹, 백기)는 언제든 낼 수 있습니다.</li>
+                <li><strong class="text-white">상성:</strong> 스컬킹 > 해적 > 인어 > 스컬킹</li>
+                <li><strong class="text-white">블랙(검정):</strong> 다른 모든 일반 색상을 이기는 트럼프 색상입니다.</li>
+                <li>정확히 예측하면 점수 획득, 틀리면 감점됩니다.</li>
+            </ul>
+        </div>
+
+        <div class="glass-panel p-6 rounded-2xl w-full max-w-sm">
+            <h2 class="text-xl font-bold mb-4">플레이 인원 선택</h2>
+            <div class="flex flex-col gap-3">
+                <button onclick="startGame(3)" class="py-3 bg-emerald-600 hover:bg-emerald-500 transition rounded-xl font-bold text-lg shadow-lg">3인 플레이 (나 + AI 2)</button>
+                <button onclick="startGame(4)" class="py-3 bg-blue-600 hover:bg-blue-500 transition rounded-xl font-bold text-lg shadow-lg">4인 플레이 (나 + AI 3)</button>
+                <button onclick="startGame(5)" class="py-3 bg-purple-600 hover:bg-purple-500 transition rounded-xl font-bold text-lg shadow-lg">5인 플레이 (나 + AI 4)</button>
+                <button onclick="startGame(6)" class="py-3 bg-rose-600 hover:bg-rose-500 transition rounded-xl font-bold text-lg shadow-lg">6인 플레이 (나 + AI 5)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-board" class="hidden">
+        <div id="main-container">
+            <!-- 상단 HUD: 라운드 정보 및 순위표 버튼 -->
+            <div class="flex justify-between items-center p-3 mb-2 glass-panel rounded-xl">
+                <div id="ui-round" class="font-bold text-lg sm:text-xl text-amber-400 title-font">라운드: 1 / 10</div>
+                <button onclick="showScoreboard()" class="text-sm sm:text-base bg-slate-700 hover:bg-slate-600 transition px-4 py-2 rounded-lg font-bold">순위표 확인</button>
+            </div>
+
+            <!-- 상태 메시지 (진행 상황 안내) -->
+            <div id="ui-status" class="text-center font-bold mb-4 bg-black/40 p-3 rounded-xl text-sm sm:text-lg min-h-[3.5rem] flex items-center justify-center border border-white/10 text-emerald-300 transition-colors">
+                게임 준비 중...
+            </div>
+
+            <!-- AI 플레이어 영역 (상단) -->
+            <div id="ai-players-container" class="flex justify-center gap-2 sm:gap-6 flex-wrap mb-6">
+                <!-- JS에서 동적 생성됨 -->
+            </div>
+
+            <!-- 테이블/트릭 영역 (중앙) -->
+            <div id="trick-area" class="w-full glass-panel rounded-2xl flex items-center justify-center mb-6 border-2 border-dashed border-white/20 flex-grow relative">
+                <span id="trick-placeholder" class="text-white/30 font-bold">테이블 (카드가 나오는 곳)</span>
+                <!-- 낸 카드들이 절대 좌표(absolute)로 배치됨 -->
+            </div>
+
+            <!-- 유저 영역 (하단) -->
+            <div class="mt-auto w-full glass-panel p-3 rounded-t-2xl relative">
+                <!-- 내 비딩 상태 -->
+                <div class="absolute -top-10 left-1/2 transform -translate-x-1/2 bg-slate-800 border border-slate-600 px-4 py-1 rounded-t-lg font-bold text-sm shadow-md flex items-center gap-2">
+                    <span>나의 정보</span>
+                    <span id="user-stats" class="text-amber-400">예측: - / 승리: 0</span>
+                </div>
+                
+                <h3 class="text-center text-sm text-slate-300 mb-1">내 패 (가로로 스크롤하여 확인)</h3>
+                <!-- 내 카드 스크롤 컨테이너 -->
+                <div id="player-hand" class="hand-scroll">
+                    <!-- JS에서 생성 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 비딩(예측) 모달 -->
+    <!-- pointer-events-none을 배경에 주어 패를 스크롤할 수 있게 하고, 배경을 밝게 조정하여 카드가 잘 보이게 합니다. -->
+    <div id="bid-modal" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-start pt-[10vh] sm:pt-[15vh] bg-black/20 p-4 pointer-events-none">
+        <div class="glass-panel p-6 rounded-2xl w-full max-w-md text-center transform scale-100 transition-transform pointer-events-auto border border-amber-400/30 shadow-2xl bg-slate-900/95">
+            <h3 class="text-2xl font-bold mb-2 text-amber-400 title-font">승리 예측</h3>
+            <p class="text-sm text-slate-300 mb-4">내 패(아래)를 확인하고,<br>이번 라운드에 몇 번 이길지 선택하세요.</p>
+            <div id="bid-buttons" class="flex flex-wrap justify-center gap-2 sm:gap-3">
+                <!-- JS에서 동적 생성 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 순위표 모달 -->
+    <div id="score-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md" onclick="closeScoreboard()">
+        <div class="glass-panel p-6 rounded-2xl w-full max-w-md" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center border-b border-white/20 pb-3 mb-4">
+                <h3 class="text-xl font-bold text-amber-400 title-font">실시간 순위표</h3>
+                <button onclick="closeScoreboard()" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+            <div id="score-list" class="space-y-3">
+                <!-- JS에서 생성 -->
+            </div>
+            <button onclick="closeScoreboard()" class="mt-6 w-full py-3 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold">닫기</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 상수 및 상태 변수 ---
+        const SUITS = ['Yellow', 'Green', 'Purple', 'Black'];
+        const CARD_TYPES = { NUMBER: 'Number', ESCAPE: 'Escape', PIRATE: 'Pirate', MERMAID: 'Mermaid', SKULLKING: 'SkullKing' };
+        
+        let players = [];
+        let numPlayers = 0;
+        let currentRound = 1;
+        let deck = [];
+        let currentTrick = [];
+        let leadSuit = null;
+        let turnIndex = 0;
+        let startPlayerIndex = 0;
+        let tricksPlayed = 0;
+        let gameState = 'SETUP'; // SETUP, BIDDING, PLAYING, END_ROUND, GAME_OVER
+
+        // --- 2. 사운드 엔진 (Tone.js) ---
+        let audioInit = false;
+        const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        const membrane = new Tone.MembraneSynth().toDestination();
+        
+        async function setupAudio() {
+            if (audioInit) return;
+            await Tone.start();
+            audioInit = true;
+        }
+
+        function playSound(type) {
+            if (!audioInit) return;
+            try {
+                const now = Tone.now();
+                switch(type) {
+                    case 'card': membrane.triggerAttackRelease("C2", "8n", now); break; // 카드 내는 소리 (낮고 짧게)
+                    case 'btn': synth.triggerAttackRelease("G4", "16n", now); break; // 버튼 클릭
+                    case 'win': synth.triggerAttackRelease(["C4", "E4", "G4"], "4n", now); break; // 트릭 승리 화음
+                    case 'error': synth.triggerAttackRelease("D3", "8n", now); break; // 에러 (낮은 음)
+                    case 'round': synth.triggerAttackRelease(["G4", "B4", "D5"], "2n", now); break; // 라운드 종료
+                }
+            } catch(e) {}
+        }
+
+        // --- 3. 유틸리티 (토스트, 덱 생성) ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        function setStatus(msg, highlight = false) {
+            const el = document.getElementById('ui-status');
+            el.innerHTML = msg;
+            if(highlight) {
+                el.classList.add('text-amber-400', 'border-amber-400/50');
+                el.classList.remove('text-emerald-300', 'border-white/10');
+            } else {
+                el.classList.remove('text-amber-400', 'border-amber-400/50');
+                el.classList.add('text-emerald-300', 'border-white/10');
+            }
+        }
+
+        function createDeck() {
+            let newDeck = [];
+            SUITS.forEach(suit => {
+                for (let i = 1; i <= 14; i++) {
+                    newDeck.push({ type: CARD_TYPES.NUMBER, suit: suit, value: i, name: i.toString() });
+                }
+            });
+            for (let i = 0; i < 5; i++) newDeck.push({ type: CARD_TYPES.ESCAPE, suit: 'None', value: 0, name: '백기' });
+            for (let i = 0; i < 5; i++) newDeck.push({ type: CARD_TYPES.PIRATE, suit: 'None', value: 20, name: '해적' });
+            for (let i = 0; i < 2; i++) newDeck.push({ type: CARD_TYPES.MERMAID, suit: 'None', value: 15, name: '인어' });
+            newDeck.push({ type: CARD_TYPES.SKULLKING, suit: 'None', value: 30, name: '스컬킹' });
+            
+            // 피셔-예이츠 셔플
+            for (let i = newDeck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newDeck[i], newDeck[j]] = [newDeck[j], newDeck[i]];
+            }
+            return newDeck;
+        }
+
+        // --- 4. 게임 흐름 제어 ---
+        async function startGame(n) {
+            await setupAudio();
+            playSound('btn');
+            
+            numPlayers = n;
+            players = [];
+            for (let i = 0; i < n; i++) {
+                players.push({
+                    id: i, 
+                    name: i === 0 ? "당신" : `해적 AI ${i}`,
+                    hand: [], score: 0, bid: 0, tricksWon: 0
+                });
+            }
+            
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('game-board').classList.remove('hidden');
+            
+            startRound(1);
+        }
+
+        function startRound(round) {
+            currentRound = round;
+            tricksPlayed = 0;
+            // 라운드마다 선 플레이어가 돌아감
+            startPlayerIndex = (round - 1) % numPlayers;
+            
+            document.getElementById('ui-round').innerText = `라운드: ${currentRound} / 10`;
+            deck = createDeck();
+            
+            // 카드 분배 및 초기화
+            players.forEach(p => {
+                p.hand = deck.splice(0, currentRound);
+                p.bid = 0;
+                p.tricksWon = 0;
+                // 패 정렬: 특수카드 먼저 -> 슈트별 -> 숫자순
+                p.hand.sort((a, b) => {
+                    if(a.type !== b.type) return b.type.localeCompare(a.type);
+                    if(a.suit !== b.suit) return a.suit.localeCompare(b.suit);
+                    return a.value - b.value;
+                });
+            });
+
+            gameState = 'BIDDING';
+            renderAll();
+            
+            setStatus(`라운드 ${currentRound} 시작! 모두가 승리 횟수를 예측합니다.`, true);
+            
+            // AI 비딩 로직 (강한 카드가 많을수록 높게 부름)
+            players.forEach(p => {
+                if (p.id !== 0) {
+                    let strongCount = p.hand.filter(c => 
+                        (c.type === CARD_TYPES.NUMBER && c.suit === 'Black' && c.value > 8) || 
+                        c.type === CARD_TYPES.PIRATE || 
+                        c.type === CARD_TYPES.SKULLKING ||
+                        (c.type === CARD_TYPES.NUMBER && c.value > 12)
+                    ).length;
+                    
+                    // 약간의 랜덤성 부여
+                    let randomAdj = Math.random() > 0.7 ? 1 : (Math.random() > 0.8 ? -1 : 0);
+                    p.bid = Math.max(0, Math.min(strongCount + randomAdj, currentRound));
+                }
+            });
+
+            // 플레이어 비딩 모달 표시 (지연)
+            setTimeout(showBiddingUI, 800);
+        }
+
+        function showBiddingUI() {
+            const container = document.getElementById('bid-buttons');
+            container.innerHTML = '';
+            for (let i = 0; i <= currentRound; i++) {
+                let btn = document.createElement('button');
+                btn.className = "w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center bg-slate-700 hover:bg-amber-600 hover:text-white transition rounded-xl font-bold text-lg sm:text-xl border border-slate-500 hover:border-amber-400 shadow-md";
+                btn.innerText = i;
+                btn.onclick = () => {
+                    playSound('btn');
+                    players[0].bid = i;
+                    document.getElementById('bid-modal').classList.add('hidden');
+                    startTricks();
+                };
+                container.appendChild(btn);
+            }
+            document.getElementById('bid-modal').classList.remove('hidden');
+        }
+
+        function startTricks() {
+            gameState = 'PLAYING';
+            currentTrick = [];
+            leadSuit = null;
+            turnIndex = startPlayerIndex;
+            renderAll();
+            processTurn();
+        }
+
+        function processTurn() {
+            renderAll();
+            const currentPlayer = players[turnIndex];
+
+            if (currentPlayer.id === 0) {
+                setStatus("당신의 턴입니다! 낼 카드를 선택하세요.", true);
+            } else {
+                setStatus(`${currentPlayer.name}가 고민 중...`);
+                // AI 턴 딜레이
+                setTimeout(() => playAI(currentPlayer), 1000 + Math.random() * 800);
+            }
+        }
+
+        function isValidPlay(hand, card, lead) {
+            // 특수 카드는 언제든 가능
+            if (card.type !== CARD_TYPES.NUMBER) return true;
+            // 리드 슈트가 없으면(내가 선이면) 마음대로
+            if (!lead) return true;
+            // 리드 슈트와 같으면 가능
+            if (card.suit === lead) return true;
+            // 리드 슈트와 다른데 패에 리드 슈트가 없으면 가능
+            const hasLeadSuit = hand.some(c => c.type === CARD_TYPES.NUMBER && c.suit === lead);
+            return !hasLeadSuit;
+        }
+
+        function playAI(player) {
+            if (gameState !== 'PLAYING') return;
+            
+            let validCards = player.hand.filter(c => isValidPlay(player.hand, c, leadSuit));
+            if (validCards.length === 0) validCards = player.hand; // 폴백 방어 로직
+            
+            // 단순 AI: 무작위 선택 (여유가 되면 이길 가능성이나 져야하는 상황 계산 로직 추가 가능)
+            let selectedCard = validCards[Math.floor(Math.random() * validCards.length)];
+            let cIndex = player.hand.indexOf(selectedCard);
+            
+            executePlay(player.id, cIndex);
+        }
+
+        // 유저 클릭 처리
+        function handleCardClick(cardIndex) {
+            if (gameState !== 'PLAYING' || turnIndex !== 0) {
+                showToast("아직 당신의 턴이 아닙니다!");
+                playSound('error');
+                return;
+            }
+            
+            const p = players[0];
+            const card = p.hand[cardIndex];
+            
+            if (!isValidPlay(p.hand, card, leadSuit)) {
+                showToast(`색상 규칙 위반! 리드 색상(${leadSuit}) 카드를 내야 합니다.`);
+                playSound('error');
+                return;
+            }
+            
+            executePlay(0, cardIndex);
+        }
+
+        function executePlay(playerID, cardIndex) {
+            playSound('card');
+            const player = players[playerID];
+            const card = player.hand.splice(cardIndex, 1)[0];
+            
+            // 리드 슈트 설정 (해당 트릭의 첫 번째 일반 숫자 카드)
+            if (!leadSuit && card.type === CARD_TYPES.NUMBER) {
+                leadSuit = card.suit;
+            }
+
+            currentTrick.push({ playerID: player.id, card: card });
+            turnIndex = (turnIndex + 1) % numPlayers;
+
+            renderAll();
+
+            if (currentTrick.length === numPlayers) {
+                gameState = 'RESOLVING';
+                setTimeout(resolveTrick, 1500); // 모두 내면 결과 확인 딜레이
+            } else {
+                processTurn();
+            }
+        }
+
+        function resolveTrick() {
+            let winner = currentTrick[0].playerID;
+            
+            let hasSK = currentTrick.find(t => t.card.type === CARD_TYPES.SKULLKING);
+            let hasMermaid = currentTrick.find(t => t.card.type === CARD_TYPES.MERMAID);
+            let hasPirate = currentTrick.find(t => t.card.type === CARD_TYPES.PIRATE);
+
+            // 승패 판정 로직
+            if (hasSK && hasMermaid) {
+                winner = hasMermaid.playerID;
+                setStatus(`🧜‍♀️ 인어가 스컬킹을 유혹했습니다! ${players[winner].name} 승리!`, true);
+            } else if (hasSK) {
+                winner = hasSK.playerID;
+                setStatus(`☠️ 스컬킹이 다 쓸어버립니다! ${players[winner].name} 승리!`, true);
+            } else if (hasPirate) {
+                // 먼저 낸 해적이 이김
+                const firstPirate = currentTrick.find(t => t.card.type === CARD_TYPES.PIRATE);
+                winner = firstPirate.playerID;
+                setStatus(`🏴‍☠️ 해적이 약탈합니다! ${players[winner].name} 승리!`, true);
+            } else if (hasMermaid) {
+                // 먼저 낸 인어가 이김
+                const firstMermaid = currentTrick.find(t => t.card.type === CARD_TYPES.MERMAID);
+                winner = firstMermaid.playerID;
+                setStatus(`🧜‍♀️ 인어의 노래! ${players[winner].name} 승리!`, true);
+            } else {
+                // 일반 카드 경쟁
+                let highestValue = -1;
+                let winningPlayer = -1;
+                let trumps = currentTrick.filter(t => t.card.type === CARD_TYPES.NUMBER && t.card.suit === 'Black');
+                
+                if (trumps.length > 0) {
+                    trumps.forEach(t => {
+                        if (t.card.value > highestValue) { highestValue = t.card.value; winningPlayer = t.playerID; }
+                    });
+                    winner = winningPlayer;
+                    setStatus(`⚫ 블랙 카드로 ${players[winner].name} 승리!`);
+                } else {
+                    currentTrick.forEach(t => {
+                        if (t.card.type === CARD_TYPES.NUMBER && t.card.suit === leadSuit) {
+                            if (t.card.value > highestValue) { highestValue = t.card.value; winningPlayer = t.playerID; }
+                        }
+                    });
+                    
+                    if (winningPlayer !== -1) {
+                        winner = winningPlayer;
+                        setStatus(`🃏 가장 높은 숫자로 ${players[winner].name} 승리!`);
+                    } else {
+                        // 모두 백기인 경우 등 (예외 상황)
+                        winner = currentTrick[0].playerID;
+                        setStatus(`🏳️ 모두 포기했군요. 첫 플레이어 ${players[winner].name} 승리!`);
+                    }
+                }
+            }
+
+            if (winner === 0) playSound('win');
+            
+            players[winner].tricksWon++;
+            tricksPlayed++;
+            startPlayerIndex = winner; // 승자가 다음 턴 선
+            
+            renderAll(); // 승리 수 업데이트 렌더링
+
+            setTimeout(() => {
+                currentTrick = [];
+                leadSuit = null;
+                
+                if (tricksPlayed === currentRound) {
+                    calculateRoundScore();
+                } else {
+                    gameState = 'PLAYING';
+                    turnIndex = startPlayerIndex;
+                    processTurn();
+                }
+            }, 2500); // 결과 표시 후 대기
+        }
+
+        function calculateRoundScore() {
+            gameState = 'END_ROUND';
+            playSound('round');
+            
+            let roundLog = `[라운드 ${currentRound} 결과]<br>`;
+            
+            players.forEach(p => {
+                if (p.bid === p.tricksWon) {
+                    if (p.bid === 0) p.score += currentRound * 10;
+                    else p.score += p.bid * 20;
+                    roundLog += `${p.name}: 예측 성공! (+)<br>`;
+                } else {
+                    let diff = Math.abs(p.bid - p.tricksWon);
+                    if (p.bid === 0) p.score -= currentRound * 10;
+                    else p.score -= diff * 10;
+                    roundLog += `${p.name}: 예측 실패 (-)<br>`;
+                }
+            });
+
+            setStatus(roundLog);
+            renderAll();
+            showScoreboard();
+
+            setTimeout(() => {
+                if (currentRound < 10) {
+                    closeScoreboard();
+                    startRound(currentRound + 1);
+                } else {
+                    gameState = 'GAME_OVER';
+                    let finalWinner = [...players].sort((a,b) => b.score - a.score)[0];
+                    setStatus(`🎉 게임 완전 종료! 최종 우승: ${finalWinner.name} 🎉`, true);
+                }
+            }, 5000);
+        }
+
+        function getCardHTML(card, isHidden = false, onClickAttr = "", extraClass = "") {
+            if (isHidden) {
+                return `<div class="playing-card card-back ${extraClass}"></div>`;
+            }
+
+            let icon = '';
+            let valDisp = card.value;
+            if (card.type === CARD_TYPES.ESCAPE) { icon = '🏳️'; valDisp = '백기'; }
+            else if (card.type === CARD_TYPES.PIRATE) { icon = '🏴‍☠️'; valDisp = '해적'; }
+            else if (card.type === CARD_TYPES.MERMAID) { icon = '🧜‍♀️'; valDisp = '인어'; }
+            else if (card.type === CARD_TYPES.SKULLKING) { icon = '☠️'; valDisp = '스컬킹'; }
+            
+            let suitClass = card.suit === 'None' ? `type-${card.type}` : `suit-${card.suit}`;
+
+            return `
+                <div class="playing-card ${suitClass} ${extraClass}" ${onClickAttr}>
+                    <div class="card-value">${valDisp}</div>
+                    <div class="card-icon">${icon}</div>
+                    <div class="card-name-small">${card.type === CARD_TYPES.NUMBER ? card.suit : card.type}</div>
+                </div>
+            `;
+        }
+
+        function renderAll() {
+            // 1. 유저 정보 (하단 상태바)
+            const me = players[0];
+            const bidText = gameState === 'BIDDING' ? '-' : me.bid;
+            document.getElementById('user-stats').innerText = `예측: ${bidText} / 승리: ${me.tricksWon}`;
+
+            // 2. 내 패 (핸드)
+            const handContainer = document.getElementById('player-hand');
+            handContainer.innerHTML = '';
+            me.hand.forEach((card, idx) => {
+                const isValid = gameState === 'PLAYING' && turnIndex === 0 && isValidPlay(me.hand, card, leadSuit);
+                const disabledClass = (!isValid && gameState === 'PLAYING' && turnIndex === 0) ? 'disabled' : '';
+                const clickAction = `onclick="handleCardClick(${idx})"`;
+                handContainer.innerHTML += getCardHTML(card, false, clickAction, disabledClass);
+            });
+
+            // 3. AI 플레이어 영역
+            const aiContainer = document.getElementById('ai-players-container');
+            aiContainer.innerHTML = '';
+            players.forEach(p => {
+                if (p.id === 0) return; // 유저 제외
+                
+                const isTurnClass = (gameState === 'PLAYING' && turnIndex === p.id) ? 'is-turn' : 'border-white/10';
+                const aiBid = gameState === 'BIDDING' ? '?' : p.bid;
+                
+                aiContainer.innerHTML += `
+                    <div class="glass-panel p-2 sm:p-3 rounded-xl border ${isTurnClass} min-w-[100px] sm:min-w-[120px] text-center flex flex-col items-center">
+                        <div class="text-xs text-slate-300 font-bold mb-1">${p.name}</div>
+                        <div class="text-[0.65rem] sm:text-xs text-amber-300 mb-1">예측: ${aiBid} / 승리: ${p.tricksWon}</div>
+                        <div class="text-xs text-slate-400">남은 카드: ${p.hand.length}장</div>
+                    </div>
+                `;
+            });
+
+            // 4. 트릭 영역 (가운데 테이블)
+            const trickArea = document.getElementById('trick-area');
+            const placeholder = document.getElementById('trick-placeholder');
+            
+            // 기존 카드들 삭제하되 placeholder는 유지
+            trickArea.querySelectorAll('.trick-slot').forEach(e => e.remove());
+
+            if (currentTrick.length === 0) {
+                if(placeholder) placeholder.style.display = 'block';
+            } else {
+                if(placeholder) placeholder.style.display = 'none';
+                
+                // 원형 배치를 위한 계산
+                const angleStep = 360 / numPlayers;
+                // 인원이 늘어남에 따라 카드들이 덜 겹치도록 반지름(radius) 조정
+                const radius = window.innerWidth < 640 ? (numPlayers > 4 ? 50 : 40) : (numPlayers > 4 ? 75 : 60); 
+
+                currentTrick.forEach((trickInfo, idx) => {
+                    const angle = angleStep * idx;
+                    const rad = angle * (Math.PI / 180);
+                    // 중앙 기준 오프셋
+                    const tx = Math.cos(rad) * radius;
+                    const ty = Math.sin(rad) * radius;
+                    // 회전각 (살짝 랜덤하게 흩뿌려진 느낌)
+                    const rot = angle + (Math.random() * 20 - 10);
+
+                    const div = document.createElement('div');
+                    div.className = 'trick-slot flex flex-col items-center';
+                    // 애니메이션 적용 위치 할당
+                    div.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) rotate(${rot}deg)`;
+                    
+                    div.innerHTML = `
+                        <span class="text-[10px] bg-black/60 px-2 rounded mb-1 text-white absolute -top-5 whitespace-nowrap">${players[trickInfo.playerID].name}</span>
+                        ${getCardHTML(trickInfo.card, false, "", "shadow-xl")}
+                    `;
+                    trickArea.appendChild(div);
+                });
+            }
+        }
+
+        // --- 모달 제어 ---
+        function showScoreboard() {
+            playSound('btn');
+            const list = document.getElementById('score-list');
+            list.innerHTML = '';
+            
+            // 점수순 정렬 복사본
+            const sorted = [...players].sort((a,b) => b.score - a.score);
+            
+            sorted.forEach((p, idx) => {
+                const rankColor = idx === 0 ? 'text-amber-400 font-bold text-lg' : 'text-slate-200';
+                list.innerHTML += `
+                    <div class="flex justify-between items-center bg-white/5 p-3 rounded-lg">
+                        <div class="${rankColor}">${idx+1}위. ${p.name}</div>
+                        <div class="font-mono text-xl ${p.score < 0 ? 'text-red-400' : 'text-emerald-400'}">${p.score}점</div>
+                    </div>
+                `;
+            });
+            document.getElementById('score-modal').classList.remove('hidden');
+        }
+
+        function closeScoreboard() {
+            document.getElementById('score-modal').classList.add('hidden');
+        }
+
+    </script>
+</body>
+</html>
